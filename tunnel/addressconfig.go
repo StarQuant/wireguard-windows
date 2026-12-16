@@ -44,7 +44,7 @@ func cleanupAddressesOnDisconnectedInterfaces(family winipcfg.AddressFamily, add
 	}
 }
 
-func configureInterface(family winipcfg.AddressFamily, conf *conf.Config, luid winipcfg.LUID) error {
+func configureInterface(family winipcfg.AddressFamily, conf *conf.Config, luid winipcfg.LUID, splitTun *splitTunnel) error {
 	retryOnFailure := services.StartedAtBoot()
 	tryTimes := 0
 	var err error
@@ -127,6 +127,14 @@ startOver:
 			return fmt.Errorf("unable to set ips: %w", err)
 		}
 	}
+	if family == windows.AF_INET && conf.Interface.ServerAddress.IsValid() {
+		err = addServerAddressSkipAsSource(luid, conf.Interface.ServerAddress)
+		if err == windows.ERROR_NOT_FOUND && retryOnFailure {
+			goto startOver
+		} else if err != nil {
+			return fmt.Errorf("unable to set server address: %w", err)
+		}
+	}
 
 	var ipif *winipcfg.MibIPInterfaceRow
 	ipif, err = luid.IPInterface(family)
@@ -153,7 +161,15 @@ startOver:
 		return fmt.Errorf("unable to set metric and MTU: %w", err)
 	}
 
-	err = luid.SetDNS(family, conf.Interface.DNS, conf.Interface.DNSSearch)
+	dnsServers := conf.Interface.DNS
+	if splitTun != nil {
+		if family == windows.AF_INET {
+			dnsServers = []netip.Addr{splitTun.ListenAddr()}
+		} else {
+			dnsServers = nil
+		}
+	}
+	err = luid.SetDNS(family, dnsServers, conf.Interface.DNSSearch)
 	if err == windows.ERROR_NOT_FOUND && retryOnFailure {
 		goto startOver
 	} else if err != nil {
@@ -164,7 +180,7 @@ startOver:
 
 func enableFirewall(conf *conf.Config, luid winipcfg.LUID) error {
 	doNotRestrict := true
-	if len(conf.Peers) == 1 && !conf.Interface.TableOff {
+	if len(conf.Peers) == 1 && !conf.Interface.TableOff && len(conf.Interface.DirectDomains) == 0 {
 		for _, allowedip := range conf.Peers[0].AllowedIPs {
 			if allowedip.Bits() == 0 && allowedip == allowedip.Masked() {
 				doNotRestrict = false

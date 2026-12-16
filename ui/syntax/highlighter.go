@@ -364,6 +364,9 @@ const (
 	fieldListenPort
 	fieldAddress
 	fieldDNS
+	fieldDirectDomains
+	fieldServerDomains
+	fieldServerAddress
 	fieldMTU
 	fieldTable
 	fieldPreUp
@@ -399,6 +402,12 @@ func (s stringSpan) field() field {
 		return fieldAddress
 	case s.isCaselessSame("DNS"):
 		return fieldDNS
+	case s.isCaselessSame("DirectDomains"):
+		return fieldDirectDomains
+	case s.isCaselessSame("ServerDomains"):
+		return fieldServerDomains
+	case s.isCaselessSame("ServerAddress"):
+		return fieldServerAddress
 	case s.isCaselessSame("MTU"):
 		return fieldMTU
 	case s.isCaselessSame("Table"):
@@ -454,7 +463,19 @@ func (hsa *highlightSpanArray) highlightMultivalueValue(parent, s stringSpan, se
 		} else {
 			hsa.append(parent.s, s, highlightError)
 		}
-	case fieldAddress, fieldAllowedIPs:
+	case fieldDirectDomains, fieldServerDomains:
+		host := s
+		if host.len > 2 && *host.at(0) == '*' && *host.at(1) == '.' {
+			host = stringSpan{host.at(2), host.len - 2}
+		} else if host.len > 1 && *host.at(0) == '.' {
+			host = stringSpan{host.at(1), host.len - 1}
+		}
+		if host.isValidHostname() {
+			hsa.append(parent.s, s, highlightHost)
+		} else {
+			hsa.append(parent.s, s, highlightError)
+		}
+	case fieldAddress, fieldServerAddress, fieldAllowedIPs:
 		if !s.isValidNetwork() {
 			hsa.append(parent.s, s, highlightError)
 			break
@@ -539,7 +560,7 @@ func (hsa *highlightSpanArray) highlightValue(parent, s stringSpan, section fiel
 		hsa.append(parent.s, stringSpan{s.s, colon}, highlightHost)
 		hsa.append(parent.s, stringSpan{s.at(colon), 1}, highlightDelimiter)
 		hsa.append(parent.s, stringSpan{s.at(colon + 1), s.len - colon - 1}, highlightPort)
-	case fieldAddress, fieldDNS, fieldAllowedIPs:
+	case fieldAddress, fieldDNS, fieldDirectDomains, fieldServerDomains, fieldServerAddress, fieldAllowedIPs:
 		hsa.highlightMultivalue(parent, s, section)
 	default:
 		hsa.append(parent.s, s, highlightError)

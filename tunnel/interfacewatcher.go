@@ -34,9 +34,10 @@ type interfaceWatcher struct {
 	errors  chan interfaceWatcherError
 	started chan winipcfg.AddressFamily
 
-	conf    *conf.Config
-	adapter *driver.Adapter
-	luid    winipcfg.LUID
+	conf     *conf.Config
+	adapter  *driver.Adapter
+	luid     winipcfg.LUID
+	splitTun *splitTunnel
 
 	setupMutex              sync.Mutex
 	interfaceChangeCallback winipcfg.ChangeCallback
@@ -77,7 +78,7 @@ func (iw *interfaceWatcher) setup(family winipcfg.AddressFamily) {
 	}
 
 	log.Printf("Setting device %s addresses", ipversion)
-	err = configureInterface(family, iw.conf, iw.luid)
+	err = configureInterface(family, iw.conf, iw.luid, iw.splitTun)
 	if err != nil {
 		iw.errors <- interfaceWatcherError{services.ErrorSetNetConfig, err}
 		return
@@ -131,12 +132,12 @@ func watchInterface() (*interfaceWatcher, error) {
 	return iw, nil
 }
 
-func (iw *interfaceWatcher) Configure(adapter *driver.Adapter, conf *conf.Config, luid winipcfg.LUID) {
+func (iw *interfaceWatcher) Configure(adapter *driver.Adapter, conf *conf.Config, luid winipcfg.LUID, splitTun *splitTunnel) {
 	iw.setupMutex.Lock()
 	defer iw.setupMutex.Unlock()
 	iw.watchdog.Reset(time.Minute)
 
-	iw.adapter, iw.conf, iw.luid = adapter, conf, luid
+	iw.adapter, iw.conf, iw.luid, iw.splitTun = adapter, conf, luid, splitTun
 	for _, event := range iw.storedEvents {
 		if event.luid == luid {
 			iw.setup(event.family)

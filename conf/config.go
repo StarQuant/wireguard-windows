@@ -46,9 +46,12 @@ type Interface struct {
 	Addresses  []netip.Prefix
 	ListenPort uint16
 	MTU        uint16
-	DNS        []netip.Addr
-	DNSSearch  []string
-	PreUp      string
+	DNS           []netip.Addr
+	DNSSearch     []string
+	DirectDomains []string
+	ServerDomains []string
+	ServerAddress netip.Prefix
+	PreUp         string
 	PostUp     string
 	PreDown    string
 	PostDown   string
@@ -239,6 +242,23 @@ func (conf *Config) DeduplicateNetworkEntries() {
 		i++
 	}
 	conf.Interface.DNS = conf.Interface.DNS[:i]
+
+	dedupDomains := func(domains []string) []string {
+		seen := make(map[string]bool, len(domains))
+		idx := 0
+		for _, domain := range domains {
+			norm := strings.ToLower(domain)
+			if seen[norm] {
+				continue
+			}
+			seen[norm] = true
+			domains[idx] = norm
+			idx++
+		}
+		return domains[:idx]
+	}
+	conf.Interface.DirectDomains = dedupDomains(conf.Interface.DirectDomains)
+	conf.Interface.ServerDomains = dedupDomains(conf.Interface.ServerDomains)
 
 	for peerIdx := range conf.Peers {
 		peer := &conf.Peers[peerIdx]

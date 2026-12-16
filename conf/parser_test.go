@@ -338,3 +338,41 @@ func TestParseEndpoint(t *testing.T) {
 		t.Error("Error was expected")
 	}
 }
+
+func TestParseSplitDomainFields(t *testing.T) {
+	raw := `[Interface]
+PrivateKey = yAnz5TF+lXXJte14tji3zlMNq+hd2rYUIgJBgB3fBmk=
+Address = 10.66.66.2/32
+DirectDomains = OpenAI.com, *.claude.ai.
+ServerDomains = api.example.com
+ServerAddress = 10.66.67.2/32
+
+[Peer]
+PublicKey = xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg=
+AllowedIPs = 0.0.0.0/0
+`
+	parsed, err := FromWgQuick(raw, "split")
+	if err != nil {
+		t.Fatalf("unexpected parse error: %v", err)
+	}
+	equal(t, []string{"openai.com", "claude.ai"}, parsed.Interface.DirectDomains)
+	equal(t, []string{"api.example.com"}, parsed.Interface.ServerDomains)
+	equal(t, "10.66.67.2/32", parsed.Interface.ServerAddress.String())
+
+	serialized := parsed.ToWgQuick()
+	reparsed, err := FromWgQuick(serialized, "split")
+	if err != nil {
+		t.Fatalf("round-trip parse failed: %v", err)
+	}
+	equal(t, parsed.Interface.DirectDomains, reparsed.Interface.DirectDomains)
+	equal(t, parsed.Interface.ServerDomains, reparsed.Interface.ServerDomains)
+	equal(t, parsed.Interface.ServerAddress, reparsed.Interface.ServerAddress)
+
+	missingServerAddr := `[Interface]
+PrivateKey = yAnz5TF+lXXJte14tji3zlMNq+hd2rYUIgJBgB3fBmk=
+ServerDomains = api.example.com
+`
+	if _, err := FromWgQuick(missingServerAddr, "bad"); err == nil {
+		t.Error("expected error when ServerDomains is set without ServerAddress")
+	}
+}

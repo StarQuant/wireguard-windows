@@ -36,6 +36,7 @@ func (service *tunnelService) Execute(args []string, r <-chan svc.ChangeRequest,
 	var adapter *driver.Adapter
 	var luid winipcfg.LUID
 	var config *conf.Config
+	var splitTun *splitTunnel
 	var err error
 	serviceError := services.ErrorSuccess
 
@@ -82,6 +83,9 @@ func (service *tunnelService) Execute(args []string, r <-chan svc.ChangeRequest,
 
 		if logErr == nil && adapter != nil && config != nil {
 			logErr = runScriptCommand(config.Interface.PreDown, config.Name)
+		}
+		if splitTun != nil {
+			splitTun.Close()
 		}
 		if watcher != nil {
 			watcher.Destroy()
@@ -200,6 +204,12 @@ func (service *tunnelService) Execute(args []string, r <-chan svc.ChangeRequest,
 		return
 	}
 
+	splitTun, err = startSplitTunnel(config, luid)
+	if err != nil {
+		serviceError = services.ErrorSetNetConfig
+		return
+	}
+
 	log.Println("Setting interface configuration")
 	err = adapter.SetConfiguration(config.ToDriverConfiguration())
 	if err != nil {
@@ -211,7 +221,7 @@ func (service *tunnelService) Execute(args []string, r <-chan svc.ChangeRequest,
 		serviceError = services.ErrorDeviceBringUp
 		return
 	}
-	watcher.Configure(adapter, config, luid)
+	watcher.Configure(adapter, config, luid, splitTun)
 
 	err = runScriptCommand(config.Interface.PostUp, config.Name)
 	if err != nil {

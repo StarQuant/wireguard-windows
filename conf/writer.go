@@ -61,6 +61,9 @@ func (conf *Config) ToWgQuick() string {
 	}
 
 	writeField(conf.Interface.Comments, "MTU", conf.Interface.MTU > 0, conf.Interface.MTU)
+	writeField(conf.Interface.Comments, "DirectDomains", len(conf.Interface.DirectDomains) > 0, strings.Join(conf.Interface.DirectDomains, ", "))
+	writeField(conf.Interface.Comments, "ServerDomains", len(conf.Interface.ServerDomains) > 0, strings.Join(conf.Interface.ServerDomains, ", "))
+	writeField(conf.Interface.Comments, "ServerAddress", conf.Interface.ServerAddress.IsValid(), conf.Interface.ServerAddress.String())
 	writeField(conf.Interface.Comments, "PreUp", len(conf.Interface.PreUp) > 0, conf.Interface.PreUp)
 	writeField(conf.Interface.Comments, "PostUp", len(conf.Interface.PostUp) > 0, conf.Interface.PostUp)
 	writeField(conf.Interface.Comments, "PreDown", len(conf.Interface.PreDown) > 0, conf.Interface.PreDown)

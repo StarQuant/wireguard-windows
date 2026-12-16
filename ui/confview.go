@@ -48,9 +48,12 @@ type interfaceView struct {
 	publicKey    *labelTextLine
 	listenPort   *labelTextLine
 	mtu          *labelTextLine
-	addresses    *labelTextLine
-	dns          *labelTextLine
-	scripts      *labelTextLine
+	addresses     *labelTextLine
+	dns           *labelTextLine
+	directDomains *labelTextLine
+	serverDomains *labelTextLine
+	serverAddress *labelTextLine
+	scripts       *labelTextLine
 	table        *labelTextLine
 	toggleActive *toggleActiveLine
 	lines        []widgetsLine
@@ -314,6 +317,9 @@ func newInterfaceView(parent walk.Container) (*interfaceView, error) {
 		{l18n.Sprintf("MTU:"), &iv.mtu},
 		{l18n.Sprintf("Addresses:"), &iv.addresses},
 		{l18n.Sprintf("DNS servers:"), &iv.dns},
+		{l18n.Sprintf("Direct domains:"), &iv.directDomains},
+		{l18n.Sprintf("Server domains:"), &iv.serverDomains},
+		{l18n.Sprintf("Server address:"), &iv.serverAddress},
 		{l18n.Sprintf("Scripts:"), &iv.scripts},
 		{l18n.Sprintf("Table:"), &iv.table},
 	}
@@ -412,6 +418,24 @@ func (iv *interfaceView) apply(c *conf.Interface) {
 		iv.dns.show(strings.Join(addrStrings[:], l18n.EnumerationSeparator()))
 	} else {
 		iv.dns.hide()
+	}
+
+	if len(c.DirectDomains) > 0 {
+		iv.directDomains.show(strings.Join(c.DirectDomains, l18n.EnumerationSeparator()))
+	} else {
+		iv.directDomains.hide()
+	}
+
+	if len(c.ServerDomains) > 0 {
+		iv.serverDomains.show(strings.Join(c.ServerDomains, l18n.EnumerationSeparator()))
+	} else {
+		iv.serverDomains.hide()
+	}
+
+	if c.ServerAddress.IsValid() {
+		iv.serverAddress.show(c.ServerAddress.String())
+	} else {
+		iv.serverAddress.hide()
 	}
 
 	var scriptsInUse []string

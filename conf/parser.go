@@ -143,6 +143,55 @@ func splitList(s string) ([]string, error) {
 	return out, nil
 }
 
+func normalizeDomain(raw string) (string, error) {
+	domain := strings.ToLower(strings.TrimSpace(raw))
+	domain = strings.TrimPrefix(domain, "*.")
+	domain = strings.TrimPrefix(domain, ".")
+	domain = strings.TrimSuffix(domain, ".")
+	if len(domain) == 0 || len(domain) > 253 {
+		return "", &ParseError{l18n.Sprintf("Invalid domain name"), raw}
+	}
+	for label := range strings.SplitSeq(domain, ".") {
+		if len(label) == 0 || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return "", &ParseError{l18n.Sprintf("Invalid domain name"), raw}
+		}
+		for i := 0; i < len(label); i++ {
+			ch := label[i]
+			if !((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '-') {
+				return "", &ParseError{l18n.Sprintf("Invalid domain name"), raw}
+			}
+		}
+	}
+	return domain, nil
+}
+
+func parseDomainList(s string) ([]string, error) {
+	items, err := splitList(s)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(items))
+	for _, item := range items {
+		domain, err := normalizeDomain(item)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, domain)
+	}
+	return out, nil
+}
+
+func parseServerAddress(s string) (netip.Prefix, error) {
+	prefix, err := parseIPCidr(s)
+	if err != nil {
+		return netip.Prefix{}, err
+	}
+	if !prefix.Addr().Is4() {
+		return netip.Prefix{}, &ParseError{l18n.Sprintf("ServerAddress must be an IPv4 address"), s}
+	}
+	return prefix, nil
+}
+
 type parserState int
 
 const (
@@ -288,6 +337,24 @@ func FromWgQuick(s, name string) (*Config, error) {
 						conf.Interface.DNS = append(conf.Interface.DNS, a)
 					}
 				}
+			case "directdomains":
+				domains, err := parseDomainList(val)
+				if err != nil {
+					return nil, err
+				}
+				conf.Interface.DirectDomains = append(conf.Interface.DirectDomains, domains...)
+			case "serverdomains":
+				domains, err := parseDomainList(val)
+				if err != nil {
+					return nil, err
+				}
+				conf.Interface.ServerDomains = append(conf.Interface.ServerDomains, domains...)
+			case "serveraddress":
+				prefix, err := parseServerAddress(val)
+				if err != nil {
+					return nil, err
+				}
+				conf.Interface.ServerAddress = prefix
 			case "preup":
 				conf.Interface.PreUp = val
 			case "postup":
@@ -393,6 +460,9 @@ func FromWgQuick(s, name string) (*Config, error) {
 	if !sawPrivateKey {
 		return nil, &ParseError{l18n.Sprintf("An interface must have a private key"), l18n.Sprintf("[none specified]")}
 	}
+	if len(conf.Interface.ServerDomains) > 0 && !conf.Interface.ServerAddress.IsValid() {
+		return nil, &ParseError{l18n.Sprintf("ServerAddress is required when ServerDomains is specified"), l18n.Sprintf("[none specified]")}
+	}
 	for _, p := range conf.Peers {
 		if p.PublicKey.IsZero() {
 			return nil, &ParseError{l18n.Sprintf("All peers must have public keys"), l18n.Sprintf("[none specified]")}
@@ -423,10 +493,13 @@ func FromDriverConfiguration(interfaze *driver.Interface, existingConfig *Config
 	conf := Config{
 		Name: existingConfig.Name,
 		Interface: Interface{
-			Addresses: existingConfig.Interface.Addresses,
-			DNS:       existingConfig.Interface.DNS,
-			DNSSearch: existingConfig.Interface.DNSSearch,
-			MTU:       existingConfig.Interface.MTU,
+			Addresses:     existingConfig.Interface.Addresses,
+			DNS:           existingConfig.Interface.DNS,
+			DNSSearch:     existingConfig.Interface.DNSSearch,
+			DirectDomains: existingConfig.Interface.DirectDomains,
+			ServerDomains: existingConfig.Interface.ServerDomains,
+			ServerAddress: existingConfig.Interface.ServerAddress,
+			MTU:           existingConfig.Interface.MTU,
 			PreUp:     existingConfig.Interface.PreUp,
 			PostUp:    existingConfig.Interface.PostUp,
 			PreDown:   existingConfig.Interface.PreDown,
