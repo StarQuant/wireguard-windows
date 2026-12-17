@@ -208,12 +208,33 @@ func discoverPhysicalGateway(family winipcfg.AddressFamily, excludeLUID winipcfg
 	if !nextHop.IsValid() {
 		return nil
 	}
+	seenDNS := make(map[netip.Addr]struct{})
 	var dnsList []netip.Addr
-	if rawDNS, err := bestRow.InterfaceLUID.DNS(); err == nil {
+	appendDNS := func(luid winipcfg.LUID) {
+		rawDNS, err := luid.DNS()
+		if err != nil {
+			return
+		}
 		for _, addr := range rawDNS {
 			if !addr.IsLoopback() && addr.Is4() {
-				dnsList = append(dnsList, addr)
+				if _, dup := seenDNS[addr]; !dup {
+					seenDNS[addr] = struct{}{}
+					dnsList = append(dnsList, addr)
+				}
 			}
+		}
+	}
+	appendDNS(bestRow.InterfaceLUID)
+	// 双网卡场景（如 AWS WorkSpaces）：补充收集其他活跃物理网卡上的 DNS（避免漏掉 AD 域控 DNS）
+	if adapters, err := winipcfg.GetAdaptersAddresses(windows.AF_INET, winipcfg.GAAFlagDefault); err == nil {
+		for _, adapter := range adapters {
+			if adapter.LUID == excludeLUID || adapter.LUID == bestRow.InterfaceLUID {
+				continue
+			}
+			if adapter.OperStatus != winipcfg.IfOperStatusUp || adapter.IfType == winipcfg.IfTypeSoftwareLoopback || adapter.IfType == winipcfg.IfTypePropVirtual {
+				continue
+			}
+			appendDNS(adapter.LUID)
 		}
 	}
 	return &physicalGateway{
